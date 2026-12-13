@@ -113,6 +113,37 @@ class ScrollTest extends TestCase
         self::assertArrayHasKey('coullworksCatalogInfiniteScroll', $decoded['.products.list.items']);
     }
 
+    /**
+     * A selector or end text containing `</script>` (typo or malicious admin value)
+     * must not be able to end the x-magento-init block it is printed into.
+     */
+    public function testInitJsonNeverContainsRawAngleBrackets(): void
+    {
+        $config = $this->defaults();
+        $config['product_container_class'] = '.list</script><script>alert(1)</script>';
+        $config['end_status_text'] = 'Done <!--<script>';
+        $config['next_button_class'] = 'a[rel="next"] > span';
+
+        $json = $this->block($config)->getInitJson();
+
+        self::assertStringNotContainsString('<', $json);
+        self::assertStringNotContainsString('>', $json);
+        self::assertStringContainsString('\u003C\/script\u003E', $json);
+    }
+
+    public function testInitJsonEscapingKeepsValuesIntact(): void
+    {
+        $config = $this->defaults();
+        $config['product_container_class'] = 'ul.items > li.a, [data-x="<y>"]';
+        $config['end_status_text'] = 'Fin <3 & "quotes" \\ backslash';
+
+        $decoded = json_decode($this->block($config)->getInitJson(), true, 512, JSON_THROW_ON_ERROR);
+        $component = $decoded['ul.items > li.a, [data-x="<y>"]']['coullworksCatalogInfiniteScroll'];
+
+        self::assertSame('ul.items > li.a, [data-x="<y>"]', $component['config']['container']);
+        self::assertSame('Fin <3 & "quotes" \\ backslash', $component['settings']['text']);
+    }
+
     public function testWidgetDataOverridesStoreConfig(): void
     {
         $block = $this->block($this->defaults());
