@@ -81,7 +81,7 @@
                     <comment>Show a loading spinner while fetching and a message when the last page is reached.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
-                <field id="end_status_text" translate="label" type="text" sortOrder="120" showInDefault="1" showInWebsite="1" showInStore="1">
+                <field id="end_status_text" translate="label comment" type="text" sortOrder="120" showInDefault="1" showInWebsite="1" showInStore="1">
                     <label>End Status Text</label>
                     <comment>Message shown after the last item has loaded.</comment>
                     <depends>
