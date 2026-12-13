@@ -4,6 +4,41 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+- **The `x-magento-init` payload can no longer close its own `<script>` tag.** Admin
+  selectors and the end-status text are written into the page as JSON. `json_encode()`
+  leaves `<` and `>` as-is, so a value containing `</script>` would have ended the script
+  block early. The block now hex-escapes both characters (`<`, `>`) and two unit
+  tests cover it.
+
+### Fixed
+- **A malformed admin selector no longer breaks the page.** An invalid CSS selector in
+  List Container, Item, Next Button or Pagination Selector threw an uncaught `SyntaxError`
+  from jQuery or the scroll library and left the list half-initialised. Each selector is
+  now checked before use; an invalid one is logged (with Debug Logging on) and the page
+  keeps its normal pager.
+- **Lists replaced by AJAX layered navigation keep loading pages.** The replacement
+  watcher called `_boot()` without the has-next flag after it had already found a next
+  link, so the new list loaded no scroll library and showed the end message instead of
+  continuing.
+
+### Added
+- **Focus management around View More.** After a click, focus moves to the first appended
+  item; when the last page arrives while the button is focused, focus is handed to the
+  status block (now `tabindex="-1"`) rather than lost when the button hides.
+- The list carries `aria-busy="true"` while a page is loading.
+- `prefers-reduced-motion: reduce` stops the loading-dot animation and the layout-mode
+  transitions.
+
+### Changed
+- `i18n/en_US.csv` now holds every admin comment and widget description (52 rows), and
+  the stale Load On Scroll comment was brought in line with `system.xml`.
+- The End Status Text comment is declared translatable like the other fields.
+- `docs/reference.md` and `docs/configure.md` now describe the live region, focus
+  behaviour and the separate error message.
+
 ## [2.1.2] - 2026-11-17
 
 ### Added

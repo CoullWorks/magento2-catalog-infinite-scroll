@@ -2,6 +2,15 @@
 
 Newest first. The format follows Keep a Changelog and Semantic Versioning.
 
+## Unreleased
+
+- **Security:** the `x-magento-init` payload hex-escapes `<` and `>`, so an admin selector or end text containing `</script>` can no longer close the script block. Covered by unit tests.
+- **A malformed admin selector no longer breaks the page.** Each selector is checked before use; an invalid one is logged (with Debug Logging on) and the page keeps its normal pager.
+- **Lists replaced by AJAX layered navigation keep loading pages** instead of showing the end message straight away.
+- **Focus management:** after a View More click, focus moves to the first appended item; when the last page arrives while the button is focused, focus is handed to the status block. The list carries `aria-busy` while a page loads.
+- `prefers-reduced-motion: reduce` stops the loading-dot animation and the layout transitions.
+- `i18n/en_US.csv` now holds every admin comment and widget description, and the End Status Text comment is translatable.
+
 ## 2.1.1, 16 November 2026
 
 - **Back from the last page** now restores every earlier page and the scroll position, and shows the end message. Before, Back from a product opened on the final page (`?p=4`) showed only that page.

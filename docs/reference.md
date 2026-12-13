@@ -102,7 +102,10 @@ The module defines no CSS custom properties or LESS variables. The colours above
 
 - The loading dots are `aria-hidden`.
 - View More is a real `<button type="button">`, so it is reachable and operable by keyboard.
-- The end and error messages are plain paragraphs with no `aria-live` or `role="status"`, so a screen reader does not announce new items or the end message on its own. If you need announcements, add an `aria-live` region through a theme override or listen to `contentUpdated`.
+- Loading, end and error messages are announced through a `role="status"` live region (`aria-live="polite"`, `aria-atomic="true"`) inside the status block. The list element carries `aria-busy="true"` while a page is in flight.
+- After a View More click, focus moves to the first focusable element of the first appended item (or to the item itself with `tabindex="-1"`), so a keyboard or screen-reader user lands on the new content rather than on a button that has moved. When the last page arrives while View More is focused, focus is handed to the status block (which has `tabindex="-1"`) so it is not lost when the button hides.
+- With `prefers-reduced-motion: reduce` the loading dots do not animate and the layout-mode transitions are disabled.
+- If an admin selector is malformed, the component logs it (with Debug Logging on) and leaves the page on its normal pager instead of throwing.
 
 ## Self-hosted libraries
 
@@ -114,7 +117,7 @@ Infinite Scroll 3.0.6, Isotope 3.0.6 (both GPLv3 or commercial) and Packery 2.1.
 
 ## Translations
 
-`i18n/en_US.csv` holds the 29 phrases the module uses: field labels and comments, layout names, "View More" and the default texts. Copy the file into your own language pack to translate them.
+`i18n/en_US.csv` holds every phrase the module uses (52 rows): admin field labels and comments, the widget's label, description and parameter descriptions, layout names, "View More", the status messages and the default texts. Copy the file into your own language pack to translate them.
 
 ## What the module does not install
 

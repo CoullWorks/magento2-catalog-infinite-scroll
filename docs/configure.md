@@ -158,7 +158,7 @@ The only group in the section. It holds all 14 settings below, in this order. Fi
 
 - **Values:** free text. **Default:** No more products. **Scope:** default, website and store view.
 - **Shown only when** Show End Status is Yes.
-- **Storefront effect:** the same message is used for the end of the list and for a failed request. Translate it per store view.
+- **Storefront effect:** the message shown when the last page has loaded. A failed request shows its own message ("Could not load more products. Please try again."), which is translated through `i18n/en_US.csv`. Translate the end text per store view.
 
 ![The End Status Text field](screenshots/infinite-scroll-cfg-end-status-text-1280.webp)
 
