@@ -161,4 +161,27 @@
     .infinite-scroll-error {
         display: none; // the library shows the one that applies
     }
+
+    // Focus lands here when the View More button disappears on the last page;
+    // the block is a landing spot, not a control, so no ring is needed.
+    &:focus {
+        outline: none;
+    }
+}
+
+//
+//  Reduced motion
+//  ---------------------------------------------
+//  Shoppers who asked their OS for less motion get a still loader and no
+//  fade-in on the layout modes.
+
+@media (prefers-reduced-motion: reduce) {
+    .loader-ellips__dot {
+        animation: none;
+    }
+
+    .cw-infinite-scroll--layout .product-items,
+    .cw-infinite-scroll--layout.product-items {
+        transition: none;
+    }
 }

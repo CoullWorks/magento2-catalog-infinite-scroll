@@ -75,11 +75,20 @@ define([
                 return;
             }
 
+            // Every later step (layout, Back restore, the scroll library itself)
+            // queries the item selector, and a malformed one would throw there as
+            // an uncaught error. Leave the page on its normal pager instead.
+            if (!this._selectorIsValid(this.config.append)) {
+                this._log('Invalid item selector:', this.config.append);
+
+                return;
+            }
+
             // An AJAX filter (layered navigation) can replace the list after load,
             // so keep watching even when there's nothing to page through yet.
             this._watchForReplacement();
 
-            var hasNext = $(this.config.path).length > 0;
+            var hasNext = this._find(this.config.path).length > 0;
 
             // The final page has no next link, but Back from a product page still
             // has to rebuild the earlier pages, so only a plain visit stops here.
@@ -269,13 +278,25 @@ define([
                     prefill: false,
                     scrollThreshold: self.config.scrollThreshold,
                     loadOnScroll: self.config.loadOnScroll,
-                    hideNav: self.config.hideNav || false,
+                    // The library runs querySelector on this; a typo must not throw.
+                    hideNav: self._selectorIsValid(self.config.hideNav) ? self.config.hideNav : false,
                     status: self.settings.status && self.$status ? self.$status.filter('.page-load-status')[0] : false,
                     outlayer: self.outlayer || false,
                     debug: !!self.config.debug
                 };
 
             self.$element.infiniteScroll(options);
+
+            // Tell assistive tech the list is changing while a page is in flight.
+            self.$element.on('request.infiniteScroll', function () {
+                self.$element.attr('aria-busy', 'true');
+            }).on('append.infiniteScroll error.infiniteScroll last.infiniteScroll', function (event) {
+                self.$element.removeAttr('aria-busy');
+
+                if (event.type === 'error') {
+                    self._focusNextAppend = false;
+                }
+            });
 
             if (self.settings.status && self.$live) {
                 self.$element.on('request.infiniteScroll', function () {
@@ -292,10 +313,11 @@ define([
                 });
             }
 
-            self.$element.on('append.infiniteScroll', function (event, response, path) {
+            self.$element.on('append.infiniteScroll', function (event, response, path, items) {
                 $('body').trigger('contentUpdated');
                 self.settings.page += 1;
                 self._maybeUpdateUrl(path);
+                self._focusAppendedItems(items);
             });
 
             self._initViewMore();
@@ -312,12 +334,21 @@ define([
                 query = window.matchMedia('(min-width: 768px)');
 
             $button.off('click.cwInfiniteScroll').on('click.cwInfiniteScroll', function () {
+                // The shopper asked for this page, so focus moves to its first
+                // item when it lands (see _focusAppendedItems).
+                self._focusNextAppend = true;
                 self.$element.infiniteScroll('loadNextPage');
             });
 
-            // Nothing left to load, so the button has no job any more.
+            // Nothing left to load, so the button has no job any more. If it had
+            // focus, hand focus on before hiding it so it is not dropped on body.
             self.$element.on('last.infiniteScroll', function () {
                 self._lastPageReached = true;
+
+                if ($button.length && document.activeElement === $button[0]) {
+                    self._focusStatus();
+                }
+
                 $button.hide();
             });
 
@@ -514,7 +545,7 @@ define([
             })).done(function () {
                 var results = pages.length === 1 ? [arguments[0]] : [].slice.call(arguments),
                     $first = self.$element.find(self.config.append).first(),
-                    index = $(self.config.container || self.element).index(self.element),
+                    index = self.baseSelector ? self._find(self.baseSelector).index(self.element) : 0,
                     inserted = [];
 
                 results.sort(function (a, b) {
@@ -523,7 +554,7 @@ define([
 
                 $.each(results, function (n, result) {
                     var doc = new window.DOMParser().parseFromString(result.html, 'text/html'),
-                        lists = doc.querySelectorAll(self.config.container || ''),
+                        lists = self.baseSelector ? self._find(self.baseSelector, doc) : $(doc.body),
                         list = lists[index > -1 ? index : 0],
                         $items = list ? $(list).find(self.config.append) : $();
 
@@ -658,7 +689,7 @@ define([
                         return;
                     }
 
-                    var next = document.querySelector(self.baseSelector);
+                    var next = self._find(self.baseSelector)[0];
 
                     if (!next || next === self.element) {
                         return;
@@ -670,8 +701,8 @@ define([
                     self.$element = $(next);
                     self.outlayer = false;
 
-                    if ($(self.config.path).length > 0) {
-                        self._boot();
+                    if (self._find(self.config.path).length > 0) {
+                        self._boot(true);
                     }
                 }, 150);
             });
@@ -695,6 +726,97 @@ define([
             }
 
             this.$element.removeClass('cw-infinite-scroll--layout cw-infinite-scroll--ready');
+        },
+
+        /**
+         * Whether a selector from the admin can be used at all. A typo such as
+         * an unclosed bracket makes querySelector throw, which would otherwise
+         * surface as an uncaught error in the storefront console.
+         *
+         * @param {*} selector
+         * @return {Boolean}
+         */
+        _selectorIsValid: function (selector) {
+            if (typeof selector !== 'string' || !selector.trim()) {
+                return false;
+            }
+
+            try {
+                document.createDocumentFragment().querySelector(selector);
+
+                return true;
+            } catch (e) {
+                this._log('Invalid selector:', selector, e && e.message);
+
+                return false;
+            }
+        },
+
+        /**
+         * Query a selector without letting a malformed value throw: an invalid
+         * selector behaves like one that matches nothing.
+         *
+         * @param {*} selector
+         * @param {Document|HTMLElement} [root]
+         * @return {jQuery}
+         */
+        _find: function (selector, root) {
+            if (!this._selectorIsValid(selector)) {
+                return $();
+            }
+
+            try {
+                return $(root || document).find(selector);
+            } catch (e) {
+                this._log('Invalid selector:', selector, e && e.message);
+
+                return $();
+            }
+        },
+
+        /**
+         * After a page the shopper requested with the View More button lands,
+         * move focus to its first item, so a keyboard or screen-reader user
+         * continues from the new content rather than from a button that has
+         * moved further down. Pages loaded by scrolling never move focus.
+         *
+         * @param {NodeList|Array} items
+         */
+        _focusAppendedItems: function (items) {
+            var $first, $target;
+
+            if (!this._focusNextAppend) {
+                return;
+            }
+
+            this._focusNextAppend = false;
+            $first = $(items).first();
+
+            if (!$first.length) {
+                return;
+            }
+
+            $target = $first.find('a[href], button, [tabindex]:not([tabindex="-1"])').first();
+
+            if (!$target.length) {
+                $target = $first.attr('tabindex', '-1');
+            }
+
+            $target[0].focus();
+        },
+
+        /**
+         * Put focus on the status block (tabindex="-1" in the template), or on
+         * the list itself when the block is not shown.
+         */
+        _focusStatus: function () {
+            var $target = this.$status ? this.$status.filter('.page-load-status') : $();
+
+            if (!$target.length || !$target.is(':visible')) {
+                $target = this.$element.attr('tabindex', '-1');
+            }
+
+            $target[0].focus();
         },
 
         /**
