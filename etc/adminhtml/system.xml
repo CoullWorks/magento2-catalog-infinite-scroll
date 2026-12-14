@@ -49,9 +49,9 @@
                     <comment>Update the address bar (History API) as new pages load so the back button and sharing behave sensibly.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                 </field>
-                <field id="allow_earlier_pages" translate="label comment" type="select" sortOrder="55" showInDefault="1" showInWebsite="1" showInStore="1">
-                    <label>Allow loading earlier pages on deep-linked entry</label>
-                    <comment>When a shopper lands on page 2 or later (a shared link or bookmark), show a "Load previous products" button above the list. Needs Update Browser URL to be on.</comment>
+                <field id="bidirectional" translate="label comment" type="select" sortOrder="55" showInDefault="1" showInWebsite="1" showInStore="1">
+                    <label>Bidirectional Scroll</label>
+                    <comment>Replace pagination entirely: scrolling up near the top loads and prepends the previous page, mirroring scroll-down, and the address bar (?p=N) tracks the page in both directions. Needs Update Browser URL to be on.</comment>
                     <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
                     <depends>
                         <field id="update_url">1</field>

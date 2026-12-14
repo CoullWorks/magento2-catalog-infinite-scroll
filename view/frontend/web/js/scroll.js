@@ -10,6 +10,11 @@
  * Magento's x-magento-init. Only jquery, uiComponent and mage/template
  * load up front; the scroll and layout libraries load on demand so the
  * critical render path (and LCP) is untouched.
+ *
+ * Infinite scroll runs in both directions and replaces the pager outright:
+ * scrolling down appends the next page, scrolling back to the top prepends
+ * the previous one, and the address bar (?p=N) follows the page the shopper
+ * is actually looking at — forwards and backwards.
  */
 define([
     'uiComponent',
@@ -37,7 +42,7 @@ define([
                 enabled: true,
                 analytics: true,
                 updateUrl: true,
-                backfillUp: false,
+                bidirectional: true,
                 status: true,
                 text: 'No more products',
                 display_type: '1',
@@ -91,10 +96,11 @@ define([
 
             var hasNext = this._find(this.config.path).length > 0;
 
-            // The final page has no next link, but Back from a product page still
-            // has to rebuild the earlier pages, and a deep link to it still gets the
-            // "Load previous products" control, so only a plain visit stops here.
-            if (!hasNext && !this._shouldRestore() && !this._backfillWanted()) {
+            // The last page has no next link, but Back from a product page still
+            // has to rebuild the earlier pages, and a deep link to it can still
+            // scroll up to load them, so only a plain visit to the last page stops
+            // here.
+            if (!hasNext && !this._shouldRestore() && !this._bidirectionalWanted()) {
                 this._log('No next-page link found for selector:', this.config.path);
 
                 return;
@@ -125,9 +131,10 @@ define([
                 self._log('Initialised on', self.config.container || self.element);
                 self._buildStatusBlock();
                 self._initLayout(function () {
+                    // Tag the server-rendered page the visitor landed on before any
+                    // earlier pages are put in front of it by the Back restore.
+                    self._tagInitial();
                     self._restoreHistory(function () {
-                        self._initBackfill();
-
                         if (hasNext) {
                             self._initScroll();
                         } else {
@@ -194,8 +201,8 @@ define([
 
         /**
          * Re-run the layout. After items were added outside the library (a Back
-         * restore) the item list is rebuilt first. Isotope keeps its own filtered
-         * list, so it re-arranges instead.
+         * restore, a prepended previous page) the item list is rebuilt first.
+         * Isotope keeps its own filtered list, so it re-arranges instead.
          *
          * @param {Boolean} [reload]
          */
@@ -257,6 +264,21 @@ define([
         },
 
         /**
+         * Announce the page now at the top of the viewport. Spoken politely as
+         * the spy moves the URL, so a screen-reader user hears which page they
+         * are on without focus being moved.
+         *
+         * @param {Number} page
+         */
+        _announcePage: function (page) {
+            var template = this.$live && this.$live.data('page');
+
+            if (template) {
+                this._announce(String(template).replace('%1', page));
+            }
+        },
+
+        /**
          * Final page reached without loading anything (Back to ?p=last): there is
          * no scroll instance to show the end message, so show it directly.
          */
@@ -271,12 +293,23 @@ define([
 
         /**
          * Start Infinite Scroll on this list and bind the append handlers.
+         *
+         * The next page URL is built here, not read from the theme's next link.
+         * The link can carry other query parameters (a changed page size,
+         * ?product_list_limit=24) that the library's own URL parsing would
+         * increment by mistake, inflating the limit instead of advancing the
+         * page. A function path advances ?p= explicitly from the page this
+         * instance has actually loaded, and keeps the rest of the query intact.
          */
         _initScroll: function () {
             var self = this,
                 options = {
-                    path: self.config.path,
+                    path: function () {
+                        return self._pageUrl(self._lastPage + 1);
+                    },
                     append: self.config.append,
+                    // Last-page detection still reads the fetched document for the
+                    // theme's next link, so it stops on the real last page.
                     checkLastPage: self.config.checkLastPage || self.config.path,
                     history: false,
                     prefill: false,
@@ -290,6 +323,7 @@ define([
                 };
 
             self.$element.infiniteScroll(options);
+            self._scroller = self.$element.data('infiniteScroll');
 
             // Tell assistive tech the list is changing while a page is in flight.
             self.$element.on('request.infiniteScroll', function () {
@@ -318,9 +352,16 @@ define([
             }
 
             self.$element.on('append.infiniteScroll', function (event, response, path, items) {
+                var page = parseInt(urlParam('p', path), 10) || (self._lastPage + 1);
+
                 $('body').trigger('contentUpdated');
-                self.settings.page += 1;
-                self._maybeUpdateUrl(path);
+                self._lastPage = Math.max(self._lastPage, page);
+                self._tagPage(items, page);
+
+                // The list grew below the fold; refresh the library's cached
+                // measurements so it keeps firing as the shopper scrolls on.
+                self._refreshMeasurements();
+                self._rememberPage(page);
                 self._focusAppendedItems(items);
             });
 
@@ -383,27 +424,17 @@ define([
         },
 
         /**
-         * Reflect the loaded page in the address bar when enabled.
-         *
-         * The URL is replaced rather than pushed: every loaded page used to add
-         * a history entry, so the Back button had to be pressed once per loaded
-         * page before it left the list. The query string is kept, so the URL
-         * is a real, shareable link to the page just loaded (e.g. ?p=3).
-         *
-         * @param {String} path
+         * Refresh the scroll library's cached position measurements. The library
+         * remembers how far down the list starts; after content is added or
+         * removed above the fold that number is stale, and down-scroll loading
+         * would stop firing until the next resize without this.
          */
-        _maybeUpdateUrl: function (path) {
-            if (!this.settings.updateUrl || !path || urlParam('p', path) === null) {
-                return;
+        _refreshMeasurements: function () {
+            var scroller = this._scroller || (this.$element && this.$element.data('infiniteScroll'));
+
+            if (scroller && typeof scroller.updateMeasurements === 'function') {
+                scroller.updateMeasurements();
             }
-
-            var link = document.createElement('a'),
-                page = parseInt(urlParam('p', path), 10);
-
-            link.href = path;
-            window.history.replaceState(window.history.state, document.title, link.pathname + link.search);
-            this._rememberPage(page);
-            this._log('URL updated to', link.pathname + link.search);
         },
 
         /**
@@ -430,6 +461,8 @@ define([
         /**
          * Persist which pages this visit has loaded and where the shopper is
          * scrolled, so Back from a product page can put the list back as it was.
+         * The last page only ever grows: the spy writing ?p=1 while scrolling up
+         * must not forget that later pages are already on screen.
          *
          * @param {Number} [page]
          */
@@ -451,17 +484,40 @@ define([
         },
 
         /**
-         * Remember the scroll position while the shopper browses the list.
+         * Watch the window while the shopper browses the list: move the URL to
+         * the page now in view (the scroll-spy), load the previous page when they
+         * reach the top, and remember the scroll position for a Back restore.
          */
         _trackScroll: function () {
             var self = this,
-                timer = null;
+                timer = null,
+                lastY = window.pageYOffset || 0,
+                ticking = false;
 
             if (!self.settings.updateUrl) {
                 return;
             }
 
-            $(window).off('.cwInfiniteScroll').on('scroll.cwInfiniteScroll', function () {
+            $(window).off('.cwInfiniteScroll');
+
+            $(window).on('scroll.cwInfiniteScroll', function () {
+                var y = window.pageYOffset || 0,
+                    movedUp = y < lastY;
+
+                lastY = y;
+
+                if (!ticking) {
+                    ticking = true;
+                    window.requestAnimationFrame(function () {
+                        ticking = false;
+                        self._runSpy();
+
+                        if (movedUp) {
+                            self._maybeLoadPrevious();
+                        }
+                    });
+                }
+
                 if (timer) {
                     return;
                 }
@@ -471,9 +527,92 @@ define([
                     self._rememberPage();
                 }, 200);
             });
+
+            // At the very top the scroll position cannot drop any further, so a
+            // wheel-up (or trackpad) gesture is the only signal that the shopper
+            // wants the page above.
+            $(window).on('wheel.cwInfiniteScroll', function (event) {
+                var delta = event.originalEvent ? event.originalEvent.deltaY : event.deltaY;
+
+                if (delta < 0) {
+                    self._maybeLoadPrevious();
+                }
+            });
+
             $(window).on('pagehide.cwInfiniteScroll', function () {
                 self._rememberPage();
             });
+        },
+
+        /**
+         * Move the address bar to the page currently at the top of the viewport,
+         * in whichever direction the shopper scrolled. Each page's items carry
+         * their number (see _tagPage); the active page is the deepest one whose
+         * start has passed a line a third of the way down the viewport.
+         */
+        _runSpy: function () {
+            var self = this,
+                markers = self.element.querySelectorAll('[data-cw-page-start]'),
+                line = window.innerHeight / 3,
+                active = null,
+                i,
+                page,
+                top;
+
+            if (!self.settings.updateUrl || !markers.length) {
+                return;
+            }
+
+            for (i = 0; i < markers.length; i++) {
+                top = markers[i].getBoundingClientRect().top;
+                page = parseInt(markers[i].getAttribute('data-cw-page'), 10);
+
+                if (top <= line) {
+                    active = page;
+                }
+            }
+
+            if (active === null) {
+                active = parseInt(markers[0].getAttribute('data-cw-page'), 10);
+            }
+
+            if (!active || active === self._activePage) {
+                return;
+            }
+
+            self._activePage = active;
+            self._writeUrl(active);
+            self._announcePage(active);
+        },
+
+        /**
+         * Replace the address bar with a real, shareable link to the given page
+         * (?p=N, kept for page 1 too so scrolling back up reads ?p=1). Replaced
+         * rather than pushed, so Back leaves the list in one press.
+         *
+         * @param {Number} page
+         */
+        _writeUrl: function (page) {
+            var link = this._barUrl(page);
+
+            window.history.replaceState(window.history.state, document.title, link);
+            this._rememberPage(page);
+            this._log('URL updated to', link);
+        },
+
+        /**
+         * The address-bar URL for a page: like _pageUrl but always carries ?p=,
+         * so page 1 shows ?p=1. (Fetches use _pageUrl, which drops ?p= for
+         * page 1 to request the listing's canonical first page.)
+         *
+         * @param {Number} page
+         * @return {String}
+         */
+        _barUrl: function (page) {
+            var query = window.location.search.replace(/([?&])p=[^&#]*&?/, '$1').replace(/[?&]$/, ''),
+                glue = query.indexOf('?') > -1 ? '&' : '?';
+
+            return window.location.pathname + query + glue + 'p=' + page;
         },
 
         /**
@@ -503,6 +642,9 @@ define([
          * back in front and return to the saved scroll position. The next page
          * the library loads is still N+1, so nothing is loaded twice.
          *
+         * Runs on every boot: it also seeds the page bookkeeping (_firstPage /
+         * _lastPage) that the down-scroll path and the scroll-up loader share.
+         *
          * @param {Function} done
          */
         _restoreHistory: function (done) {
@@ -514,6 +656,8 @@ define([
 
             if (!self._shouldRestore()) {
                 self._state = { first: current, last: current, scrollY: 0 };
+                self._firstPage = current;
+                self._lastPage = current;
                 done();
 
                 return;
@@ -527,12 +671,16 @@ define([
 
             if (!saved || saved.last !== current || saved.first >= current) {
                 self._state = saved && saved.last === current ? saved : { first: current, last: current, scrollY: 0 };
+                self._firstPage = self._state.first;
+                self._lastPage = current;
                 done();
 
                 return;
             }
 
             self._state = saved;
+            self._firstPage = saved.first;
+            self._lastPage = current;
 
             for (i = saved.first; i < current; i++) {
                 pages.push(i);
@@ -560,7 +708,10 @@ define([
                 });
 
                 $.each(results, function (n, result) {
-                    inserted = inserted.concat(self._prependPage(result.page, result.html, $first));
+                    var nodes = self._prependPage(result.page, result.html, $first);
+
+                    self._tagPage(nodes, result.page);
+                    inserted = inserted.concat(nodes);
                 });
 
                 self._restored = true;
@@ -589,7 +740,7 @@ define([
         /**
          * Put one earlier page's items in front of an existing item. The one
          * place that knows how to do this: the Back/Forward restore and the
-         * "Load previous products" control both go through it.
+         * scroll-up loader both go through it.
          *
          * Called once per page with the same $before, the pages end up in
          * the order they were called in.
@@ -620,79 +771,116 @@ define([
         },
 
         /**
-         * Whether this list may offer earlier pages: the admin allows it and
-         * the ?p= handling it relies on is on.
+         * Tag a run of items with the listing page they belong to, marking the
+         * first as that page's start. The scroll-spy reads these to tell which
+         * page is in view; the DOM order of the start markers is the page order.
+         *
+         * @param {NodeList|Array|HTMLElement} nodes
+         * @param {Number} page
+         */
+        _tagPage: function (nodes, page) {
+            var list = nodes && typeof nodes.length === 'number' ? nodes : (nodes ? [nodes] : []),
+                first = true,
+                i,
+                node;
+
+            for (i = 0; i < list.length; i++) {
+                node = list[i];
+
+                if (!node || node.nodeType !== 1) {
+                    continue;
+                }
+
+                node.setAttribute('data-cw-page', page);
+                node.removeAttribute('data-cw-page-start');
+
+                if (first) {
+                    node.setAttribute('data-cw-page-start', '1');
+                    first = false;
+                }
+            }
+        },
+
+        /**
+         * Tag the server-rendered page the visitor landed on, and take it as the
+         * page the address bar already shows so the spy does not rewrite the URL
+         * until the shopper actually scrolls onto another page.
+         */
+        _tagInitial: function () {
+            var page = this._currentPage();
+
+            this._tagPage(this.$element.find(this.config.append).toArray(), page);
+            this._activePage = page;
+        },
+
+        /**
+         * Whether this list runs the scroll-up half of the bidirectional scroll:
+         * the admin allows it, the ?p= handling it relies on is on, and there is
+         * at least one page above the earliest one on screen.
          *
          * @return {Boolean}
          */
-        _backfillWanted: function () {
-            return !!(this.settings.updateUrl && this.settings.backfillUp && this._currentPage() > 1);
+        _bidirectionalWanted: function () {
+            var first = this._firstPage || this._currentPage();
+
+            return !!(this.settings.updateUrl && this.settings.bidirectional && first > 1);
         },
 
         /**
-         * A fresh visit on page N > 1 (shared link, clicked pager, bookmark) has
-         * nothing above it. Offer a button that loads the pages before it, one
-         * click at a time. Skipped when the Back/Forward restore already
-         * rebuilt them.
+         * On a scroll (or wheel) towards the top, load the page before the
+         * earliest one shown once its first item is within a threshold of the
+         * viewport top. Guarded so a single gesture loads one page, not the
+         * whole run.
          */
-        _initBackfill: function () {
-            var self = this;
+        _maybeLoadPrevious: function () {
+            var self = this,
+                anchor,
+                top;
 
-            if (self.$previous || self._restored || !self._backfillWanted()) {
+            if (!self._bidirectionalWanted() || self._loadingPrevious || self._upwardCooldown) {
                 return;
             }
 
-            self._lowestPage = self._currentPage();
-            self.$previous = $('<div class="actions cw-infinite-scroll__previous"></div>')
-                .append($('<button type="button" class="action secondary cw-infinite-scroll__previous-button"></button>'));
-            self.$previousButton = self.$previous.find('button');
-            self.$previous.insertBefore(self.$element);
-            self._labelPrevious();
+            if ((self._firstPage || self._currentPage()) <= 1) {
+                return;
+            }
 
-            self.$previousButton.on('click.cwInfiniteScroll', function () {
+            anchor = self.$element.find(self.config.append).first()[0];
+
+            if (!anchor) {
+                return;
+            }
+
+            top = anchor.getBoundingClientRect().top;
+
+            // The earliest item's top edge has reached (or passed just above) the
+            // top of the viewport: the shopper is at the top of what is loaded.
+            if (top >= -self.config.scrollThreshold) {
                 self._loadPrevious();
-            });
-        },
-
-        /**
-         * Text from the live region's data attributes (translated server side),
-         * with %1 replaced by the page number.
-         *
-         * @param {String} key
-         * @param {String} fallback
-         * @param {Number} [page]
-         * @return {String}
-         */
-        _label: function (key, fallback, page) {
-            var text = (this.$live && this.$live.data(key)) || fallback;
-
-            return String(text).replace('%1', page);
-        },
-
-        /**
-         * Name the page the next click will load.
-         */
-        _labelPrevious: function () {
-            this.$previousButton.text(this._label('previousPage', 'Load previous products', this._lowestPage - 1));
+            }
         },
 
         /**
          * Load the page before the earliest one shown and put it on top, keeping
-         * what the shopper is looking at where it is. The entry URL's ?p= is left
-         * alone: it is the page they arrived on.
+         * what the shopper is looking at exactly where it is (anchored, instantly,
+         * with no lurch). Focus is never moved: this is an automatic load, not a
+         * requested one. The spy announces and names the page as it scrolls into
+         * view.
          */
         _loadPrevious: function () {
             var self = this,
-                page = self._lowestPage - 1;
+                page = (self._firstPage || self._currentPage()) - 1;
 
-            if (self._backfilling || page < 1) {
+            if (self._loadingPrevious || self._upwardCooldown || page < 1) {
                 return;
             }
 
-            self._backfilling = true;
-            self.$previousButton.attr('aria-disabled', 'true');
+            self._loadingPrevious = true;
             self.$element.attr('aria-busy', 'true');
-            self._announce(self._label('loading', 'Loading more products'));
+
+            if (self.$live) {
+                self._announce(self.$live.data('loading'));
+            }
 
             if ('scrollRestoration' in window.history) {
                 window.history.scrollRestoration = 'manual';
@@ -709,7 +897,8 @@ define([
                         }
                     };
 
-                self._lowestPage = page;
+                self._tagPage(inserted, page);
+                self._firstPage = page;
 
                 if (self._state) {
                     self._state.first = page;
@@ -719,42 +908,39 @@ define([
                 self._relayout(true);
                 $('body').trigger('contentUpdated');
                 anchorBack();
+                self._refreshMeasurements();
 
                 // Images that finish later change the height above the anchor.
                 self._whenImagesSettle(inserted, function () {
                     self._relayout(true);
                     anchorBack();
+                    self._refreshMeasurements();
                 });
-
-                self._finishPrevious(page, inserted);
             }).fail(function () {
-                self._announce(self._label('previousError', 'Could not load earlier products. Please try again.'));
+                if (self.$live) {
+                    self._announce(self.$live.data('error'));
+                }
             }).always(function () {
-                self._backfilling = false;
+                self._loadingPrevious = false;
                 self.$element.removeAttr('aria-busy');
-                self.$previousButton.removeAttr('aria-disabled');
                 self._restoreScrollMode();
+                self._startUpwardCooldown();
             });
         },
 
         /**
-         * After a page is put on top: say so, hand focus to its first item, and
-         * either name the next page or remove the control when page 1 is in.
-         *
-         * @param {Number} page
-         * @param {Array} inserted
+         * Hold off the next scroll-up load briefly, so the momentum of one
+         * gesture (or the programmatic anchor correction) cannot chain-load the
+         * whole run at once.
          */
-        _finishPrevious: function (page, inserted) {
-            this._announce(this._label('loaded', 'Loaded page %1', page));
+        _startUpwardCooldown: function () {
+            var self = this;
 
-            if (page <= 1) {
-                this.$previous.remove();
-                this.$previous = null;
-            } else {
-                this._labelPrevious();
-            }
-
-            this._focusFirstItem(inserted, true);
+            self._upwardCooldown = true;
+            window.clearTimeout(self._cooldownTimer);
+            self._cooldownTimer = window.setTimeout(function () {
+                self._upwardCooldown = false;
+            }, 400);
         },
 
         /**
@@ -802,7 +988,9 @@ define([
         },
 
         /**
-         * URL of listing page n, keeping the other query parameters.
+         * URL of listing page n for fetching, keeping the other query parameters
+         * (so a changed page size survives). Page 1 drops ?p= to request the
+         * listing's canonical first page.
          *
          * @param {Number} n
          * @return {String}
@@ -903,14 +1091,11 @@ define([
                 this._log('teardown:', e && e.message);
             }
 
+            this._scroller = null;
+
             if (this.$status) {
                 this.$status.remove();
                 this.$status = null;
-            }
-
-            if (this.$previous) {
-                this.$previous.remove();
-                this.$previous = null;
             }
 
             this.$element.removeClass('cw-infinite-scroll--layout cw-infinite-scroll--ready');
