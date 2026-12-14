@@ -70,6 +70,11 @@
                 <label translate="true">Update Browser URL</label>
                 <description translate="true">Reflect the loaded page (?p=N) in the address bar.</description>
             </parameter>
+            <parameter name="allow_earlier_pages" xsi:type="select" required="false" visible="true" sort_order="115"
+                       source_model="CoullWorks\CatalogInfiniteScroll\Model\Config\Source\YesNoDefault">
+                <label translate="true">Allow loading earlier pages on deep-linked entry</label>
+                <description translate="true">Show a "Load previous products" button when the visitor lands on page 2 or later. Needs Update Browser URL.</description>
+            </parameter>
             <parameter name="debug" xsi:type="select" required="false" visible="true" sort_order="120"
                        source_model="CoullWorks\CatalogInfiniteScroll\Model\Config\Source\YesNoDefault">
                 <label translate="true">Debug Logging</label>

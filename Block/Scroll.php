@@ -74,14 +74,24 @@ class Scroll extends Template
 
     /**
      * The `text/x-magento-init` payload that boots the component on the container.
+     *
+     * The payload is printed raw inside a `<script>` element, where the HTML
+     * tokenizer only reacts to `<` (as in `</script`, `<!--` or `<script`).
+     * Admin-entered selectors and texts end up in this JSON, so `<` and `>`
+     * are emitted as JSON unicode escapes (the same output as JSON_HEX_TAG)
+     * whatever serializer is injected. Both characters can only occur inside
+     * JSON string literals, so the replacement keeps the document valid and
+     * decodes to the same values.
      */
     public function getInitJson(): string
     {
-        return $this->serializer->serialize([
+        $json = $this->serializer->serialize([
             $this->getContainerSelector() => [
                 self::COMPONENT => $this->getComponentConfig(),
             ],
         ]);
+
+        return str_replace(['<', '>'], ['\u003C', '\u003E'], $json);
     }
 
     /**
@@ -111,6 +121,7 @@ class Scroll extends Template
                 'enabled' => true,
                 'analytics' => (bool) $this->resolve('analytics_tracking', 'analytics_tracking'),
                 'updateUrl' => (bool) $this->resolve('update_url', 'update_url'),
+                'backfillUp' => (bool) $this->resolve('allow_earlier_pages', 'allow_earlier_pages'),
                 'status' => $showStatus,
                 'text' => $showStatus ? $this->getEndStatusText() : '',
                 'display_type' => (string) $this->resolve('display_type', 'display_type'),

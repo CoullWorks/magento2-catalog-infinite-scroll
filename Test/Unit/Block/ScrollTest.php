@@ -60,6 +60,7 @@ class ScrollTest extends TestCase
             'hide_navigation' => '1',
             'navigation_class' => '.pages',
             'update_url' => '1',
+            'allow_earlier_pages' => '1',
             'analytics_tracking' => '1',
             'show_end_status' => '1',
             'end_status_text' => 'No more products',
@@ -113,6 +114,37 @@ class ScrollTest extends TestCase
         self::assertArrayHasKey('coullworksCatalogInfiniteScroll', $decoded['.products.list.items']);
     }
 
+    /**
+     * A selector or end text containing `</script>` (typo or malicious admin value)
+     * must not be able to end the x-magento-init block it is printed into.
+     */
+    public function testInitJsonNeverContainsRawAngleBrackets(): void
+    {
+        $config = $this->defaults();
+        $config['product_container_class'] = '.list</script><script>alert(1)</script>';
+        $config['end_status_text'] = 'Done <!--<script>';
+        $config['next_button_class'] = 'a[rel="next"] > span';
+
+        $json = $this->block($config)->getInitJson();
+
+        self::assertStringNotContainsString('<', $json);
+        self::assertStringNotContainsString('>', $json);
+        self::assertStringContainsString('\u003C\/script\u003E', $json);
+    }
+
+    public function testInitJsonEscapingKeepsValuesIntact(): void
+    {
+        $config = $this->defaults();
+        $config['product_container_class'] = 'ul.items > li.a, [data-x="<y>"]';
+        $config['end_status_text'] = 'Fin <3 & "quotes" \\ backslash';
+
+        $decoded = json_decode($this->block($config)->getInitJson(), true, 512, JSON_THROW_ON_ERROR);
+        $component = $decoded['ul.items > li.a, [data-x="<y>"]']['coullworksCatalogInfiniteScroll'];
+
+        self::assertSame('ul.items > li.a, [data-x="<y>"]', $component['config']['container']);
+        self::assertSame('Fin <3 & "quotes" \\ backslash', $component['settings']['text']);
+    }
+
     public function testWidgetDataOverridesStoreConfig(): void
     {
         $block = $this->block($this->defaults());
@@ -139,6 +171,31 @@ class ScrollTest extends TestCase
         self::assertTrue($payload['config']['debug']);
         self::assertFalse($payload['settings']['analytics']);
         self::assertFalse($payload['settings']['updateUrl']);
+    }
+
+    public function testEarlierPagesSettingIsPassedToTheComponent(): void
+    {
+        $on = $this->block($this->defaults())->getComponentConfig();
+        $off = $this->block(['allow_earlier_pages' => '0'] + $this->defaults())->getComponentConfig();
+
+        self::assertTrue($on['settings']['backfillUp']);
+        self::assertFalse($off['settings']['backfillUp']);
+    }
+
+    public function testWidgetParameterOverridesEarlierPagesSetting(): void
+    {
+        $block = $this->block($this->defaults());
+        $block->setData('allow_earlier_pages', '0');
+
+        self::assertFalse($block->getComponentConfig()['settings']['backfillUp']);
+    }
+
+    public function testBlankEarlierPagesParameterFallsBackToStoreConfig(): void
+    {
+        $block = $this->block($this->defaults());
+        $block->setData('allow_earlier_pages', '');
+
+        self::assertTrue($block->getComponentConfig()['settings']['backfillUp']);
     }
 
     public function testBlankWidgetParametersFallBackToStoreConfig(): void

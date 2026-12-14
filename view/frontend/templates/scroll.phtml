@@ -17,7 +17,7 @@ use Magento\Framework\Escaper;
 /** @var Escaper $escaper */
 ?>
 <script id="coullworks-scroll-status" type="text/x-magento-template">
-    <div class="page-load-status cw-infinite-scroll__status">
+    <div class="page-load-status cw-infinite-scroll__status" tabindex="-1">
         <div class="infinite-scroll-request">
             <div class="loader-ellips" aria-hidden="true">
                 <span class="loader-ellips__dot"></span>
@@ -31,7 +31,10 @@ use Magento\Framework\Escaper;
     </div>
     <p class="cw-infinite-scroll__live" role="status" aria-live="polite" aria-atomic="true"
        data-loading="<?= $escaper->escapeHtmlAttr(__('Loading more products')) ?>"
-       data-error="<?= $escaper->escapeHtmlAttr(__('Could not load more products. Please try again.')) ?>"></p>
+       data-error="<?= $escaper->escapeHtmlAttr(__('Could not load more products. Please try again.')) ?>"
+       data-previous-page="<?= $escaper->escapeHtmlAttr(__('Load previous products (page %1)', '%1')) ?>"
+       data-loaded="<?= $escaper->escapeHtmlAttr(__('Loaded page %1', '%1')) ?>"
+       data-previous-error="<?= $escaper->escapeHtmlAttr(__('Could not load earlier products. Please try again.')) ?>"></p>
     <div class="actions cw-infinite-scroll__more">
         <button type="button" class="action primary view-more-button">
             <?= $escaper->escapeHtml(__('View More')) ?>
