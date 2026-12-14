@@ -4,6 +4,7 @@ Newest first. The format follows Keep a Changelog and Semantic Versioning.
 
 ## Unreleased
 
+- **Bidirectional infinite scroll that replaces pagination.** Scrolling up near the top now loads the previous page and prepends it, mirroring scroll-down, with no button and no click. Landing on `?p=3` from a shared link starts on page 3 and lets the shopper scroll up through pages 2 and 1. The address bar (`?p=N`) tracks the page in both directions, advancing on the way down and reverting on the way up, always via `history.replaceState`. Prepends never jump the viewport, page changes are announced through the live region, and the server-rendered pagination links stay for crawlers. New setting and widget parameter "Bidirectional Scroll" (needs Update Browser URL). Replaces the earlier "Load previous products" button, which was never released.
 - **Security:** the `x-magento-init` payload hex-escapes `<` and `>`, so an admin selector or end text containing `</script>` can no longer close the script block. Covered by unit tests.
 - **A malformed admin selector no longer breaks the page.** Each selector is checked before use; an invalid one is logged (with Debug Logging on) and the page keeps its normal pager.
 - **Lists replaced by AJAX layered navigation keep loading pages** instead of showing the end message straight away.

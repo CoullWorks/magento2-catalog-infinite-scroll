@@ -23,6 +23,7 @@ Magento's `x-magento-init` starts the `coullworksCatalogInfiniteScroll` componen
                 "enabled": true,
                 "analytics": true,
                 "updateUrl": true,
+                "bidirectional": true,
                 "status": true,
                 "text": "No more items",
                 "display_type": "1"
@@ -54,7 +55,7 @@ Magento's `x-magento-init` starts the `coullworksCatalogInfiniteScroll` componen
 | `enabled` | `false` makes the component do nothing at all. The block always sends `true` | `true` |
 | `analytics` | Send virtual pageviews | `true` |
 | `updateUrl` | Replace the URL with the page just loaded | `true` |
-| `backfillUp` | Show "Load previous products" when entering on page 2 or later (needs `updateUrl`) | `false` (admin default: Yes) |
+| `bidirectional` | Replace pagination: scrolling up near the top loads and prepends the previous page, mirroring scroll-down, and `?p=N` tracks the page in both directions (needs `updateUrl`) | `false` (admin default: Yes) |
 | `status` | Show the loading dots and the end or error text | `true` |
 | `text` | End and error message | `No more products` |
 | `display_type` | `1` default, `2` masonry, `3` isotope, `4` packery | `1` |
@@ -75,7 +76,7 @@ When Track Virtual Pageviews is Yes, each appended page sends a page view:
 
 ## History
 
-The module changes the address with `history.replaceState` (not `pushState`) when the loaded path has a `p=` parameter, keeping other query parameters. No history entry is added. See [How it behaves](behaviour.md#the-address-bar-follows-the-page).
+The module changes the address with `history.replaceState` (not `pushState`) when the loaded path has a `p=` parameter, keeping other query parameters. No history entry is added. With Bidirectional Scroll on, the same `replaceState` tracks the page in both directions: `?p=N` advances as pages append on the way down and reverts as the shopper scrolls back up into an earlier page. See [How it behaves](behaviour.md#the-address-bar-follows-the-page).
 
 ## Debug logging
 
@@ -118,7 +119,7 @@ Infinite Scroll 3.0.6, Isotope 3.0.6 (both GPLv3 or commercial) and Packery 2.1.
 
 ## Translations
 
-`i18n/en_US.csv` holds every phrase the module uses (52 rows): admin field labels and comments, the widget's label, description and parameter descriptions, layout names, "View More", the status messages and the default texts. Copy the file into your own language pack to translate them.
+`i18n/en_US.csv` holds every phrase the module uses (56 rows): admin field labels and comments, the widget's label, description and parameter descriptions, layout names, "View More", the status messages, the page-change announcement and the default texts. Copy the file into your own language pack to translate them.
 
 ## What the module does not install
 

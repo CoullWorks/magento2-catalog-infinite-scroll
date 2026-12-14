@@ -18,6 +18,10 @@ Hide Pagination must be Yes, and **Pagination Selector** must match your pager. 
 
 On a screen 768 px or wider with Load On Scroll set to Yes the module scrolls on its own, so there is no button by design. Set Load On Scroll to No to show it at every width. The button also hides once the last page has loaded.
 
+## Scrolling up does not load earlier pages
+
+Bidirectional Scroll loads the previous page when you scroll up near the top. It needs both **Bidirectional Scroll** and **Update Browser URL** set to Yes (it is hidden when Update Browser URL is No). It also needs an earlier page to exist: on page 1 there is nothing above to load. See [How it behaves](behaviour.md#bidirectional-scroll).
+
 ## The same product appears twice or items overlap
 
 Check the Item Selector matches exactly one tile per product, not an inner element. If items overlap in Masonry, Isotope or Packery, update to 2.1.1 or later, which fixed the layout of those modes on Luma. See [Layout modes](layout-modes.md).

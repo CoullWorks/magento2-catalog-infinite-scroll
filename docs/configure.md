@@ -24,7 +24,7 @@ Click **Catalog Infinite Scroll** under the CoullWorks tab. It is one section wi
 
 ## General Configuration
 
-The only group in the section. It holds all 14 settings below, in this order. Fields marked as depending on another field appear only when that field is Yes.
+The only group in the section. It holds all 15 settings below, in this order. Fields marked as depending on another field appear only when that field is Yes.
 
 ![The whole General Configuration group](screenshots/infinite-scroll-cfg-group-general-1280.webp)
 
@@ -89,6 +89,13 @@ The only group in the section. It holds all 14 settings below, in this order. Fi
 ![The Update Browser URL field](screenshots/infinite-scroll-cfg-update-url-1280.webp)
 
 *Update Browser URL set to Yes.*
+
+### Bidirectional Scroll
+
+- **Values:** Yes or No. **Default:** Yes. **Scope:** default, website and store view.
+- **Shown only when** Update Browser URL is Yes.
+- **Storefront effect:** replaces pagination entirely. Scrolling up near the top loads the previous page and prepends it, mirroring scroll-down, so a shopper landing on `?p=3` from a shared link can scroll up through pages 2 and 1. The address bar (`?p=N`) tracks the page filling the viewport in both directions, advancing on the way down and reverting on the way up. No prepend jumps the viewport, page changes are announced through the live region, and the server-rendered pagination links stay for crawlers. No keeps scroll-down only.
+- **Change it when:** you want deep-linked entries (`?p=2` and later) to behave like one continuous list rather than starting mid-way with no way back up.
 
 ### Next Button Selector
 

@@ -67,6 +67,21 @@ The module sets the scroll library's own history handling to off and does its ow
 
 *The URL has moved to ?p=2 as the second page appeared.*
 
+With Bidirectional Scroll on, the address follows the page both ways: it advances as pages append on the way down, and reverts as the shopper scrolls back up into an earlier page, always replacing the current entry.
+
+## Bidirectional scroll
+
+With Bidirectional Scroll on (and Update Browser URL on, which it needs), infinite scroll replaces pagination entirely rather than only growing the list downward.
+
+- **Scroll up loads the previous page.** When the shopper nears the top of the list, the module fetches the page before the first one shown and prepends it, mirroring the way scroll-down appends the next page. It is automatic: no button and no click.
+- **Deep links are a continuous list.** Opening a shared `?p=3` link starts on page 3 and lets the shopper scroll up through pages 2 and 1, so an entry part-way into the catalogue is no longer a dead end.
+- **The address tracks both directions.** `?p=N` names the page filling the viewport, advancing on the way down and reverting on the way up, so refreshing or sharing always reflects where the shopper is.
+- **No jump when a page is prepended.** The module measures the list height before and after the prepend and corrects the scroll position instantly, so adding products above the viewport never lurches the page.
+- **Announced, not disruptive.** Each page change is announced through the polite live region. Focus is not moved and the native pager does not reappear mid-scroll.
+- **Still crawlable.** The server-rendered pagination links stay in the HTML for crawlers, and with `prefers-reduced-motion: reduce` the scroll corrections are instant rather than animated.
+
+With Bidirectional Scroll off, the list only grows downward and a deep-linked `?p=3` starts on page 3 with no way to reach the earlier pages by scrolling.
+
 ## Back and Forward
 
 When a shopper opens a product from the list and presses Back, the module fetches the earlier pages again, puts them back in order and returns the scroll position, loading no page twice. The state is kept per browser tab in `sessionStorage`, only when Update Browser URL is on. If a fetch fails, only the page named in the URL is shown.

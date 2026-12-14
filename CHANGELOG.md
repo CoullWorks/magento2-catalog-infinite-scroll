@@ -25,11 +25,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   continuing.
 
 ### Added
-- **Load earlier pages on a deep-linked entry.** Landing on `?p=3` from a shared link now shows
-  a "Load previous products" button above the list; each click prepends the page before and
-  keeps the viewport where it was. New setting and widget parameter "Allow loading earlier
-  pages on deep-linked entry" (needs Update Browser URL). The entry URL is left unchanged and
-  the server-rendered pagination links stay for crawlers.
+- **Bidirectional infinite scroll that replaces pagination.** Scrolling up near the top
+  now automatically fetches the previous page and prepends it, mirroring scroll-down — no
+  button and no click. Landing on `?p=3` from a shared link starts on page 3 and lets the
+  shopper scroll up through pages 2 and 1. The address bar (`?p=N`) tracks the page filling
+  the viewport in **both** directions, advancing on the way down and reverting on the way
+  up, always via `history.replaceState`. Prepending above the viewport corrects `scrollTop`
+  so the page never jumps, page changes are announced through the `aria-live` region
+  without moving focus, and the server-rendered pagination links stay for crawlers. New
+  setting and widget parameter "Bidirectional Scroll" (needs Update Browser URL). Replaces
+  the earlier "Load previous products" button, which was never released.
 - **Focus management around View More.** After a click, focus moves to the first appended
   item; when the last page arrives while the button is focused, focus is handed to the
   status block (now `tabindex="-1"`) rather than lost when the button hides.

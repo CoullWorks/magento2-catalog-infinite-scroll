@@ -67,8 +67,8 @@ including Enable, can be set at default, website and store view scope.
 | **Load On Scroll** | Auto-load near the bottom (Yes), or show a "View More" button at every screen width and load only on click (No). Under 768px the button is always used. | Yes |
 | **Scroll Threshold (px)** | Distance from the bottom at which loading starts. | 100 |
 | **Track Virtual Pageviews** | Send a `page_view` to GA4 (`gtag`) or legacy `analytics.js` per page. | Yes |
-| **Allow loading earlier pages on deep-linked entry** | Show a "Load previous products" button above the list when a visitor lands on `?p=2` or later. Needs Update Browser URL. | Yes |
 | **Update Browser URL** | Reflect the loaded page (`?p=N`) in the address bar, and restore the list on Back (see below). | Yes |
+| **Bidirectional Scroll** | Replace pagination entirely: scrolling up near the top loads and prepends the previous page, mirroring scroll-down, and the address bar (`?p=N`) tracks the page in both directions. Needs Update Browser URL. | Yes |
 | **Next Button Selector** | CSS selector for the pagination "next" link. | `.pages-item-next .action.next` |
 | **List Container Selector** | CSS selector(s) for the list wrapper. Comma-separate for several lists. | category & Page Builder grids |
 | **Item Selector** | CSS selector for a single item in the list. | `.item.product.product-item` |
@@ -76,6 +76,31 @@ including Enable, can be set at default, website and store view scope.
 | **Show End Status** / **End Status Text** | Loading spinner + an end-of-list message. | Yes / "No more products" |
 | **Layout Mode** | Default grid, or Masonry / Isotope / Packery. | Default |
 | **Debug Logging** | Log lifecycle events to the browser console. | No |
+
+## Bidirectional scroll
+
+With **Bidirectional Scroll** on (and **Update Browser URL** on, which it needs), the
+module replaces numbered pagination in both directions. Scrolling **down** appends the
+next page as usual; scrolling **up** near the top automatically fetches the previous page
+and **prepends** it — no button, no click, mirroring scroll-down. When a visitor opens a
+shared deep link such as `/category.html?p=3`, they start on page 3 and can scroll up to
+reach pages 2 and 1 without ever leaving the list.
+
+The address bar (`?p=N`) tracks the page that fills the viewport in **both** directions:
+it advances as the shopper scrolls down (`?p=2` → `?p=3`) and reverts as they scroll back
+up (`?p=3` → `?p=2` → `?p=1`), always via `history.replaceState`, so one press of Back
+still leaves the list. When a page's size changes (`product_list_limit`), scrolling down
+advances the page number rather than inflating the limit.
+
+Prepending above the viewport never makes the page jump: the module measures the list
+height before and after inserting the previous page and corrects `scrollTop` instantly, so
+the shopper's place is kept. With `prefers-reduced-motion: reduce` the correction is
+applied without any animated scrolling. Page changes are announced through the hidden
+`aria-live` region, and focus is never moved when a previous page is prepended. The
+server-rendered pagination links stay in the HTML for crawlers.
+
+Turn **Bidirectional Scroll** off to keep downward-only infinite scroll; turn **Update
+Browser URL** off and neither the URL updates nor is anything restored.
 
 ## Back and forward
 
@@ -116,8 +141,9 @@ Add the **"Infinite Scroll (CoullWorks)"** widget wherever you can insert conten
 
 Point it at the list's **Container Selector**, **Item Selector** and **Next Button
 Selector**, pick a layout mode, and it runs — no code. The widget can also set **Scroll
-Threshold**, **Track Virtual Pageviews**, **Update Browser URL** and **Debug Logging**;
-leave them empty (or "Use store setting") to inherit the store configuration. Do not place
+Threshold**, **Track Virtual Pageviews**, **Update Browser URL**, **Bidirectional
+Scroll** and **Debug Logging**; leave them empty (or "Use store setting") to inherit the
+store configuration. Do not place
 the widget on a list the category/search auto-attach already covers: turn **Enable
 Infinite Scroll** off for that store view first. Because Magento initialises the
 component per matched element, one page can host several independent infinite lists.
@@ -151,6 +177,7 @@ render the same shape, pointing the component at your selectors:
                 "enabled": true,
                 "analytics": true,
                 "updateUrl": true,
+                "bidirectional": true,
                 "status": true,
                 "text": "No more items",
                 "display_type": "1"
