@@ -60,6 +60,7 @@ class ScrollTest extends TestCase
             'hide_navigation' => '1',
             'navigation_class' => '.pages',
             'update_url' => '1',
+            'allow_earlier_pages' => '1',
             'analytics_tracking' => '1',
             'show_end_status' => '1',
             'end_status_text' => 'No more products',
@@ -170,6 +171,31 @@ class ScrollTest extends TestCase
         self::assertTrue($payload['config']['debug']);
         self::assertFalse($payload['settings']['analytics']);
         self::assertFalse($payload['settings']['updateUrl']);
+    }
+
+    public function testEarlierPagesSettingIsPassedToTheComponent(): void
+    {
+        $on = $this->block($this->defaults())->getComponentConfig();
+        $off = $this->block(['allow_earlier_pages' => '0'] + $this->defaults())->getComponentConfig();
+
+        self::assertTrue($on['settings']['backfillUp']);
+        self::assertFalse($off['settings']['backfillUp']);
+    }
+
+    public function testWidgetParameterOverridesEarlierPagesSetting(): void
+    {
+        $block = $this->block($this->defaults());
+        $block->setData('allow_earlier_pages', '0');
+
+        self::assertFalse($block->getComponentConfig()['settings']['backfillUp']);
+    }
+
+    public function testBlankEarlierPagesParameterFallsBackToStoreConfig(): void
+    {
+        $block = $this->block($this->defaults());
+        $block->setData('allow_earlier_pages', '');
+
+        self::assertTrue($block->getComponentConfig()['settings']['backfillUp']);
     }
 
     public function testBlankWidgetParametersFallBackToStoreConfig(): void
