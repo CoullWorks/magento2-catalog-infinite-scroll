@@ -60,7 +60,7 @@ class ScrollTest extends TestCase
             'hide_navigation' => '1',
             'navigation_class' => '.pages',
             'update_url' => '1',
-            'allow_earlier_pages' => '1',
+            'bidirectional' => '1',
             'analytics_tracking' => '1',
             'show_end_status' => '1',
             'end_status_text' => 'No more products',
@@ -173,29 +173,29 @@ class ScrollTest extends TestCase
         self::assertFalse($payload['settings']['updateUrl']);
     }
 
-    public function testEarlierPagesSettingIsPassedToTheComponent(): void
+    public function testBidirectionalSettingIsPassedToTheComponent(): void
     {
         $on = $this->block($this->defaults())->getComponentConfig();
-        $off = $this->block(['allow_earlier_pages' => '0'] + $this->defaults())->getComponentConfig();
+        $off = $this->block(['bidirectional' => '0'] + $this->defaults())->getComponentConfig();
 
-        self::assertTrue($on['settings']['backfillUp']);
-        self::assertFalse($off['settings']['backfillUp']);
+        self::assertTrue($on['settings']['bidirectional']);
+        self::assertFalse($off['settings']['bidirectional']);
     }
 
-    public function testWidgetParameterOverridesEarlierPagesSetting(): void
+    public function testWidgetParameterOverridesBidirectionalSetting(): void
     {
         $block = $this->block($this->defaults());
-        $block->setData('allow_earlier_pages', '0');
+        $block->setData('bidirectional', '0');
 
-        self::assertFalse($block->getComponentConfig()['settings']['backfillUp']);
+        self::assertFalse($block->getComponentConfig()['settings']['bidirectional']);
     }
 
-    public function testBlankEarlierPagesParameterFallsBackToStoreConfig(): void
+    public function testBlankBidirectionalParameterFallsBackToStoreConfig(): void
     {
         $block = $this->block($this->defaults());
-        $block->setData('allow_earlier_pages', '');
+        $block->setData('bidirectional', '');
 
-        self::assertTrue($block->getComponentConfig()['settings']['backfillUp']);
+        self::assertTrue($block->getComponentConfig()['settings']['bidirectional']);
     }
 
     public function testBlankWidgetParametersFallBackToStoreConfig(): void
