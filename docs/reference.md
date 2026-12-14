@@ -54,6 +54,7 @@ Magento's `x-magento-init` starts the `coullworksCatalogInfiniteScroll` componen
 | `enabled` | `false` makes the component do nothing at all. The block always sends `true` | `true` |
 | `analytics` | Send virtual pageviews | `true` |
 | `updateUrl` | Replace the URL with the page just loaded | `true` |
+| `backfillUp` | Show "Load previous products" when entering on page 2 or later (needs `updateUrl`) | `false` (admin default: Yes) |
 | `status` | Show the loading dots and the end or error text | `true` |
 | `text` | End and error message | `No more products` |
 | `display_type` | `1` default, `2` masonry, `3` isotope, `4` packery | `1` |

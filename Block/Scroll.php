@@ -121,6 +121,7 @@ class Scroll extends Template
                 'enabled' => true,
                 'analytics' => (bool) $this->resolve('analytics_tracking', 'analytics_tracking'),
                 'updateUrl' => (bool) $this->resolve('update_url', 'update_url'),
+                'backfillUp' => (bool) $this->resolve('allow_earlier_pages', 'allow_earlier_pages'),
                 'status' => $showStatus,
                 'text' => $showStatus ? $this->getEndStatusText() : '',
                 'display_type' => (string) $this->resolve('display_type', 'display_type'),

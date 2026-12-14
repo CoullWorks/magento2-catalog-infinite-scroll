@@ -23,6 +23,7 @@
                 <hide_navigation>1</hide_navigation>
                 <navigation_class>.products.wrapper ~ .toolbar-products .pages</navigation_class>
                 <update_url>1</update_url>
+                <allow_earlier_pages>1</allow_earlier_pages>
                 <show_end_status>1</show_end_status>
                 <end_status_text>No more products</end_status_text>
                 <display_type>1</display_type>

@@ -67,6 +67,7 @@ including Enable, can be set at default, website and store view scope.
 | **Load On Scroll** | Auto-load near the bottom (Yes), or show a "View More" button at every screen width and load only on click (No). Under 768px the button is always used. | Yes |
 | **Scroll Threshold (px)** | Distance from the bottom at which loading starts. | 100 |
 | **Track Virtual Pageviews** | Send a `page_view` to GA4 (`gtag`) or legacy `analytics.js` per page. | Yes |
+| **Allow loading earlier pages on deep-linked entry** | Show a "Load previous products" button above the list when a visitor lands on `?p=2` or later. Needs Update Browser URL. | Yes |
 | **Update Browser URL** | Reflect the loaded page (`?p=N`) in the address bar, and restore the list on Back (see below). | Yes |
 | **Next Button Selector** | CSS selector for the pagination "next" link. | `.pages-item-next .action.next` |
 | **List Container Selector** | CSS selector(s) for the list wrapper. Comma-separate for several lists. | category & Page Builder grids |

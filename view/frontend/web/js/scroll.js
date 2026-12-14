@@ -37,6 +37,7 @@ define([
                 enabled: true,
                 analytics: true,
                 updateUrl: true,
+                backfillUp: false,
                 status: true,
                 text: 'No more products',
                 display_type: '1',
@@ -91,8 +92,9 @@ define([
             var hasNext = this._find(this.config.path).length > 0;
 
             // The final page has no next link, but Back from a product page still
-            // has to rebuild the earlier pages, so only a plain visit stops here.
-            if (!hasNext && !this._shouldRestore()) {
+            // has to rebuild the earlier pages, and a deep link to it still gets the
+            // "Load previous products" control, so only a plain visit stops here.
+            if (!hasNext && !this._shouldRestore() && !this._backfillWanted()) {
                 this._log('No next-page link found for selector:', this.config.path);
 
                 return;
@@ -124,6 +126,8 @@ define([
                 self._buildStatusBlock();
                 self._initLayout(function () {
                     self._restoreHistory(function () {
+                        self._initBackfill();
+
                         if (hasNext) {
                             self._initScroll();
                         } else {
@@ -539,13 +543,16 @@ define([
             }
 
             $.when.apply($, $.map(pages, function (page) {
-                return $.ajax({ url: self._pageUrl(page), dataType: 'html' }).then(function (html) {
-                    return { page: page, html: html };
-                });
+                var fetched = $.Deferred();
+
+                $.ajax({ url: self._pageUrl(page), dataType: 'html' }).done(function (html) {
+                    fetched.resolve({ page: page, html: html });
+                }).fail(fetched.reject);
+
+                return fetched.promise();
             })).done(function () {
                 var results = pages.length === 1 ? [arguments[0]] : [].slice.call(arguments),
                     $first = self.$element.find(self.config.append).first(),
-                    index = self.baseSelector ? self._find(self.baseSelector).index(self.element) : 0,
                     inserted = [];
 
                 results.sort(function (a, b) {
@@ -553,17 +560,7 @@ define([
                 });
 
                 $.each(results, function (n, result) {
-                    var doc = new window.DOMParser().parseFromString(result.html, 'text/html'),
-                        lists = self.baseSelector ? self._find(self.baseSelector, doc) : $(doc.body),
-                        list = lists[index > -1 ? index : 0],
-                        $items = list ? $(list).find(self.config.append) : $();
-
-                    $items.each(function () {
-                        var node = document.importNode(this, true);
-
-                        $(node).insertBefore($first);
-                        inserted.push(node);
-                    });
+                    inserted = inserted.concat(self._prependPage(result.page, result.html, $first));
                 });
 
                 self._restored = true;
@@ -587,6 +584,192 @@ define([
                 self._restoreScrollMode();
                 done();
             });
+        },
+
+        /**
+         * Put one earlier page's items in front of an existing item. The one
+         * place that knows how to do this: the Back/Forward restore and the
+         * "Load previous products" control both go through it.
+         *
+         * Called once per page with the same $before, the pages end up in
+         * the order they were called in.
+         *
+         * @param {Number} page
+         * @param {String} html The fetched listing page
+         * @param {jQuery} $before The item the new items go in front of
+         * @return {Array} The inserted nodes
+         */
+        _prependPage: function (page, html, $before) {
+            var index = this.baseSelector ? this._find(this.baseSelector).index(this.element) : 0,
+                doc = new window.DOMParser().parseFromString(html, 'text/html'),
+                lists = this.baseSelector ? this._find(this.baseSelector, doc) : $(doc.body),
+                list = lists[index > -1 ? index : 0],
+                $items = list ? $(list).find(this.config.append) : $(),
+                inserted = [];
+
+            $items.each(function () {
+                var node = document.importNode(this, true);
+
+                $(node).insertBefore($before);
+                inserted.push(node);
+            });
+
+            this._log('Prepended page', page, '(' + inserted.length + ' items)');
+
+            return inserted;
+        },
+
+        /**
+         * Whether this list may offer earlier pages: the admin allows it and
+         * the ?p= handling it relies on is on.
+         *
+         * @return {Boolean}
+         */
+        _backfillWanted: function () {
+            return !!(this.settings.updateUrl && this.settings.backfillUp && this._currentPage() > 1);
+        },
+
+        /**
+         * A fresh visit on page N > 1 (shared link, clicked pager, bookmark) has
+         * nothing above it. Offer a button that loads the pages before it, one
+         * click at a time. Skipped when the Back/Forward restore already
+         * rebuilt them.
+         */
+        _initBackfill: function () {
+            var self = this;
+
+            if (self.$previous || self._restored || !self._backfillWanted()) {
+                return;
+            }
+
+            self._lowestPage = self._currentPage();
+            self.$previous = $('<div class="actions cw-infinite-scroll__previous"></div>')
+                .append($('<button type="button" class="action secondary cw-infinite-scroll__previous-button"></button>'));
+            self.$previousButton = self.$previous.find('button');
+            self.$previous.insertBefore(self.$element);
+            self._labelPrevious();
+
+            self.$previousButton.on('click.cwInfiniteScroll', function () {
+                self._loadPrevious();
+            });
+        },
+
+        /**
+         * Text from the live region's data attributes (translated server side),
+         * with %1 replaced by the page number.
+         *
+         * @param {String} key
+         * @param {String} fallback
+         * @param {Number} [page]
+         * @return {String}
+         */
+        _label: function (key, fallback, page) {
+            var text = (this.$live && this.$live.data(key)) || fallback;
+
+            return String(text).replace('%1', page);
+        },
+
+        /**
+         * Name the page the next click will load.
+         */
+        _labelPrevious: function () {
+            this.$previousButton.text(this._label('previousPage', 'Load previous products', this._lowestPage - 1));
+        },
+
+        /**
+         * Load the page before the earliest one shown and put it on top, keeping
+         * what the shopper is looking at where it is. The entry URL's ?p= is left
+         * alone: it is the page they arrived on.
+         */
+        _loadPrevious: function () {
+            var self = this,
+                page = self._lowestPage - 1;
+
+            if (self._backfilling || page < 1) {
+                return;
+            }
+
+            self._backfilling = true;
+            self.$previousButton.attr('aria-disabled', 'true');
+            self.$element.attr('aria-busy', 'true');
+            self._announce(self._label('loading', 'Loading more products'));
+
+            if ('scrollRestoration' in window.history) {
+                window.history.scrollRestoration = 'manual';
+            }
+
+            $.ajax({ url: self._pageUrl(page), dataType: 'html' }).done(function (html) {
+                var $first = self.$element.find(self.config.append).first(),
+                    anchor = $first[0],
+                    before = anchor ? anchor.getBoundingClientRect().top : 0,
+                    inserted = self._prependPage(page, html, $first),
+                    anchorBack = function () {
+                        if (anchor) {
+                            self._scrollBy(anchor.getBoundingClientRect().top - before);
+                        }
+                    };
+
+                self._lowestPage = page;
+
+                if (self._state) {
+                    self._state.first = page;
+                    self._rememberPage();
+                }
+
+                self._relayout(true);
+                $('body').trigger('contentUpdated');
+                anchorBack();
+
+                // Images that finish later change the height above the anchor.
+                self._whenImagesSettle(inserted, function () {
+                    self._relayout(true);
+                    anchorBack();
+                });
+
+                self._finishPrevious(page, inserted);
+            }).fail(function () {
+                self._announce(self._label('previousError', 'Could not load earlier products. Please try again.'));
+            }).always(function () {
+                self._backfilling = false;
+                self.$element.removeAttr('aria-busy');
+                self.$previousButton.removeAttr('aria-disabled');
+                self._restoreScrollMode();
+            });
+        },
+
+        /**
+         * After a page is put on top: say so, hand focus to its first item, and
+         * either name the next page or remove the control when page 1 is in.
+         *
+         * @param {Number} page
+         * @param {Array} inserted
+         */
+        _finishPrevious: function (page, inserted) {
+            this._announce(this._label('loaded', 'Loaded page %1', page));
+
+            if (page <= 1) {
+                this.$previous.remove();
+                this.$previous = null;
+            } else {
+                this._labelPrevious();
+            }
+
+            this._focusFirstItem(inserted, true);
+        },
+
+        /**
+         * Move the viewport by an amount, instantly: the anchor correction must
+         * never animate, whatever the page's scroll-behavior or the shopper's
+         * reduced-motion setting.
+         *
+         * @param {Number} delta
+         */
+        _scrollBy: function (delta) {
+            if (!delta) {
+                return;
+            }
+
+            window.scrollBy({ top: delta, left: 0, behavior: 'instant' });
         },
 
         /**
@@ -725,6 +908,11 @@ define([
                 this.$status = null;
             }
 
+            if (this.$previous) {
+                this.$previous.remove();
+                this.$previous = null;
+            }
+
             this.$element.removeClass('cw-infinite-scroll--layout cw-infinite-scroll--ready');
         },
 
@@ -783,14 +971,24 @@ define([
          * @param {NodeList|Array} items
          */
         _focusAppendedItems: function (items) {
-            var $first, $target;
-
             if (!this._focusNextAppend) {
                 return;
             }
 
             this._focusNextAppend = false;
-            $first = $(items).first();
+            this._focusFirstItem(items, false);
+        },
+
+        /**
+         * Focus the first link (or button) in the first of the given items, or
+         * the item itself when it has none.
+         *
+         * @param {NodeList|Array} items
+         * @param {Boolean} keepScroll Do not scroll the item into view
+         */
+        _focusFirstItem: function (items, keepScroll) {
+            var $first = $(items).first(),
+                $target;
 
             if (!$first.length) {
                 return;
@@ -802,7 +1000,7 @@ define([
                 $target = $first.attr('tabindex', '-1');
             }
 
-            $target[0].focus();
+            $target[0].focus(keepScroll ? { preventScroll: true } : undefined);
         },
 
         /**
